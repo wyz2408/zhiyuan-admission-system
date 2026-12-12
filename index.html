@@ -271,7 +271,7 @@
       .top-inner,
       .nav-inner,
       main {
-        width: min(1200px, 94%);
+        width: min(1060px, 92%);
         margin: auto;
       }
       .topbar {
@@ -404,13 +404,19 @@
         color: var(--blue);
         font-weight: 700;
       }
-      .nav-btn.active:after {
+      .nav-inner { position: relative; }
+      .mainnav .nav-btn:enabled:hover { background: transparent; color: var(--blue); }
+      .nav-inner::after {
         content: '';
         position: absolute;
-        inset: auto 0 -1px;
+        bottom: -1px;
+        left: 0;
+        width: var(--tab-width);
         height: 3px;
         border-radius: 3px;
-        background: currentColor;
+        background: var(--blue);
+        transform: translateX(var(--tab-x));
+        transition: transform .28s var(--ease), width .28s var(--ease);
       }
       main {
         padding: 0 0 calc(40px + env(safe-area-inset-bottom));
@@ -1980,6 +1986,48 @@
           padding-inline: 4px;
         }
       }
+      /* 查询入口、整幅分布图、连续明细 */
+      .rank-layout { grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr; }
+      .rank-tools { display:grid; align-items:center; gap:16px; }
+      .rank-search, .rank-stats { margin:0; }
+      #rank-error, .rank-stats { grid-column:1/-1; }
+      .rank-tools .segment { min-width:0; }
+      .chart-box { min-height:clamp(280px,42svh,440px); }
+      .rank-table-block { margin-top:24px; }
+      button { white-space:nowrap; }
+      .range-menu input { flex:1 1 0; width:0; min-width:0; }
+      #apply-range { flex:none; padding-inline:14px; }
+      .row-move, .row-clear, .text-button {
+        border:1px solid var(--line);
+        background:var(--surface);
+        padding:6px 8px;
+      }
+      .volunteer-actions { white-space:nowrap; }
+      .volunteer-actions button + button { margin-left:3px; }
+      .volunteer-actions button { padding-inline:5px; min-width:44px; }
+      .volunteer-actions button:hover:enabled { border-color:currentColor; }
+      .volunteer-actions .row-clear:hover:enabled, #clear-volunteers:hover:enabled {
+        background:var(--red-soft); color:var(--red);
+      }
+      .result-filters, .chart-controls, .rank-entry { min-width:0; flex-wrap:wrap; }
+      .rank-entry input { flex:1 1 105px; }
+      @media(min-width:761px) {
+        .rank-layout { min-height:calc(100svh - 190px); }
+        .rank-tools { grid-template-columns: minmax(230px,280px) minmax(240px,350px); justify-content:space-between; align-items:end; }
+        .rank-stats { display:flex; gap:24px; justify-content:space-between; align-items:center; flex-wrap:wrap; }
+        .stat-row { margin:0; flex-direction:column; gap:4px; }
+        .stat-row b { font-size:1.22rem; }
+        .chart-box { min-height:320px; }
+      }
+      @media(max-width:760px) {
+        .rank-tools { grid-template-columns:minmax(0,1fr); }
+        .volunteer-actions { gap:5px; }
+        .volunteer-actions button + button { margin-left:0; }
+        .rank-layout { gap:14px; }
+        .chart-box { min-height:clamp(240px,34svh,350px); }
+        .nav-inner { flex-wrap:wrap; }
+        .scan-actions, .file-tools>div { flex-wrap:wrap; }
+      }
     </style>
   </head>
   <body>
@@ -2726,15 +2774,8 @@
         const r = rankFor(lastRankScore, group),
           label = group === 'physics' ? '物理组合' : '历史组合';
         $('legend-name').textContent = label + ' · 本档人数';
-        const all = DATA.ranks[group],
-          peak = all.reduce((a, b) => (a[1] > b[1] ? a : b)),
-          stats = $('rank-stats');
-        const overview = [
-          '140 分及以上累计人数',
-          fmt(all.at(-1)[2]),
-          ['公布分数档', all.length + ' 档'],
-          ['人数最多的分数档', peak[0] + ' 分 · ' + fmt(peak[1]) + ' 人'],
-        ];
+        const stats = $('rank-stats');
+        stats.hidden = lastRankScore === null;
         const result = r
           ? [
               (r.aggregate ? r.label : lastRankScore + ' 分') + ' · 累计位次',
@@ -2742,10 +2783,9 @@
               ['同档位次', fmt(r.start) + '–' + fmt(r.end)],
               ['本档人数', fmt(r.count) + ' 人'],
             ]
-          : overview;
+          : [];
         stats.classList.toggle('queried', !!r);
-        stats.innerHTML =
-          lastRankScore !== null && !r
+        stats.innerHTML = stats.hidden ? "" : !r
             ? '<p>未公布 ' + lastRankScore + ' 分的位次。</p><p class="hint">本表最低公布分数为 140 分。</p>'
             : '<div class="stat-hero">' +
               result[0] +
@@ -3404,6 +3444,15 @@
         $('sheet-count').textContent = '共 ' + items.length + ' 项 · 请浏览并选择';
         $('sheet-options').scrollTop = 0;
       }
+      const navBar = document.querySelector('.nav-inner');
+      function positionTab() {
+        const active = navBar.querySelector('.active');
+        navBar.style.setProperty('--tab-x', active.offsetLeft + 'px');
+        navBar.style.setProperty('--tab-width', active.offsetWidth + 'px');
+      }
+      const navObserver = new ResizeObserver(positionTab);
+      navObserver.observe(navBar);
+      navBar.querySelectorAll('button').forEach(button => navObserver.observe(button));
       function setMain(t) {
         if ($('file-notice').querySelector('button')) fileNotice('');
         toggleRange(false);
@@ -3415,6 +3464,7 @@
           b.classList.toggle('active', b.dataset.main === t);
           b.setAttribute('aria-pressed', b.dataset.main === t);
         });
+        positionTab();
         ['admissions', 'ranks', 'verify'].forEach((n) => ($(n + '-view').hidden = n !== t));
         if (t === 'ranks') requestAnimationFrame(drawChart);
       }
